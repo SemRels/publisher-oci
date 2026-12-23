@@ -6,43 +6,57 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/SemRels/publisher-oci/internal/plugin"
+	"github.com/SemRels/semrel-api/sdk"
 )
 
-const pluginSchemaVersion = 1
+const (
+	pluginName          = "publisher-oci"
+	pluginSchemaVersion = 1
+)
+
+// version is set at build time via -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
-	os.Exit(run(os.Stdout, os.Stderr, os.Getenv))
+	sdk.Serve(sdk.Plugin{
+		Name:           pluginName,
+		Version:        version,
+		SchemaVersion:  pluginSchemaVersion,
+		SupportsDryRun: true,
+		Publisher:      newPublisherServer(),
+	})
 }
 
-func run(stdout, stderr io.Writer, getenv func(string) string) int {
+// run publishes the artifacts with oras and returns the exit code and, after
+// a real publication, the resolved OCI reference.
+func run(stdout, stderr io.Writer, getenv func(string) string) (int, []string) {
 	_, _ = fmt.Fprintf(stderr, "plugin_schema_version=%d\n", pluginSchemaVersion)
 
-	version := getenv("SEMREL_VERSION")
-	if version == "" {
-		version = getenv("SEMREL_NEXT_VERSION")
+	releaseVersion := getenv("SEMREL_VERSION")
+	if releaseVersion == "" {
+		releaseVersion = getenv("SEMREL_NEXT_VERSION")
 	}
-	if version == "" {
+	if releaseVersion == "" {
 		_, _ = fmt.Fprintln(stderr, "publisher-oci: SEMREL_VERSION is required")
-		return 1
+		return 1, nil
 	}
 
 	refTemplate := strings.TrimSpace(getenv("SEMREL_PLUGIN_REF"))
 	if refTemplate == "" {
 		_, _ = fmt.Fprintln(stderr, "publisher-oci: SEMREL_PLUGIN_REF is required")
-		return 1
+		return 1, nil
 	}
 
 	artifacts, err := plugin.ParseArtifacts(getenv)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "publisher-oci:", err)
-		return 1
+		return 1, nil
 	}
 
-	resolvedRef := plugin.ResolveRef(refTemplate, strings.TrimPrefix(version, "v"))
+	resolvedRef := plugin.ResolveRef(refTemplate, strings.TrimPrefix(releaseVersion, "v"))
 	dryRunValue := getenv("SEMREL_DRY_RUN")
 	dryRun := strings.EqualFold(dryRunValue, "true") || dryRunValue == "1"
 	args := plugin.BuildOrasArgs(resolvedRef, artifacts)
@@ -53,16 +67,16 @@ func run(stdout, stderr io.Writer, getenv func(string) string) int {
 
 	if err := plugin.RunOras(args, stdout, stderr, dryRun); err != nil {
 		_, _ = fmt.Fprintln(stderr, "publisher-oci:", err)
-		return 1
+		return 1, nil
 	}
 
 	if dryRun {
 		_, _ = fmt.Fprintf(stdout, "publisher-oci: [dry-run] publication plan ready for %s\n", resolvedRef)
-		return 0
+		return 0, nil
 	}
 
 	_, _ = fmt.Fprintf(stdout, "publisher-oci: published %d artifact(s) to %s\n", len(artifacts), resolvedRef)
-	return 0
+	return 0, []string{resolvedRef}
 }
 
 func hasOCICredentials(getenv func(string) string) bool {

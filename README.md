@@ -7,7 +7,18 @@
 [![REUSE status](https://api.reuse.software/badge/github.com/SemRels/publisher-oci)](https://api.reuse.software/info/github.com/SemRels/publisher-oci)
 
 OCI publisher plugin for semrel. It publishes release artifacts to OCI
-registries using `oras push`.
+registries using `oras push`. semrel starts it as a gRPC plugin and calls its
+`PublisherPlugin.Publish` RPC (see [Protocol](#protocol)).
+
+## Protocol
+
+This plugin speaks only the semrel gRPC plugin protocol
+([ADR-001](https://github.com/SemRels/semrel/blob/main/docs/adr/ADR-001-grpc-plugin-transport.md),
+hashicorp/go-plugin). It requires a semrel core with gRPC plugin support
+([SemRels/semrel#432](https://github.com/SemRels/semrel/pull/432)). The legacy
+env/stdout/exit-code protocol is no longer supported: running the binary
+directly only answers `--version` and `--info`; otherwise it prints a hint and
+exits with code 2.
 
 ## Repository Layout
 
@@ -39,6 +50,13 @@ go build ./cmd/plugin
 go test ./...
 ```
 
+Call the plugin through semrel instead of running the binary directly:
+
+```sh
+semrel plugin call ./plugin --phase release --version 1.2.3 \
+  --arg ref=ghcr.io/semrels/myapp:{version} --arg artifact=dist/myapp.tgz --dry-run
+```
+
 ## Configuration
 
 Configure in `.semrel.yaml`:
@@ -55,9 +73,9 @@ plugins:
 ## Options
 
 Every option can be set as an entry under `args` in `.semrel.yaml`. semrel
-passes each entry to the plugin as the environment variable shown in the table,
-so you can also set that variable directly (for example in your CI environment)
-instead of using `args`.
+passes `args` to the plugin in the gRPC release context. You can also set the
+environment variable shown in the table (for example in your CI environment)
+instead of using `args`; an entry in `args` takes precedence.
 
 | Argument | Environment variable | Required | Description | Default |
 | --- | --- | --- | --- | --- |
@@ -66,12 +84,15 @@ instead of using `args`.
 | `artifacts_json` | `SEMREL_PLUGIN_ARTIFACTS_JSON` | Optional | JSON array of artifacts, used as a fallback for `artifacts`. | None |
 | `artifact` | `SEMREL_PLUGIN_ARTIFACT` | Optional | Single artifact, used as a fallback. | None |
 
-Release context:
+Release context (fields of the gRPC release context):
 
-| Variable | Description |
+| Field | Description |
 | --- | --- |
-| `SEMREL_VERSION` / `SEMREL_NEXT_VERSION` | Required release version. |
-| `SEMREL_DRY_RUN` | Whether semrel is running in dry-run mode. |
+| `version` / `next_version` | Required release version. |
+| `dry_run` | Whether semrel is running in dry-run mode; `oras` is not run. |
+
+After a publication the `Publish` response lists the resolved reference in
+`published`.
 
 Dependencies:
 
