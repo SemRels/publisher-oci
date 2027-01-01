@@ -20,7 +20,7 @@ func TestIntegrationDryRunResolvesOCIReferenceWithoutPublishing(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	code := run(&stdout, &stderr, integrationEnv(map[string]string{
+	code, _ := run(&stdout, &stderr, integrationEnv(map[string]string{
 		"SEMREL_VERSION":         "v1.2.3",
 		"SEMREL_PLUGIN_REF":      "registry.invalid/release:{version}",
 		"SEMREL_PLUGIN_ARTIFACT": artifact,
@@ -41,7 +41,7 @@ func TestIntegrationDryRunResolvesOCIReferenceWithoutPublishing(t *testing.T) {
 
 	stdout.Reset()
 	stderr.Reset()
-	code = run(&stdout, &stderr, integrationEnv(map[string]string{
+	code, _ = run(&stdout, &stderr, integrationEnv(map[string]string{
 		"SEMREL_VERSION":         "v1.2.3",
 		"SEMREL_PLUGIN_REF":      "registry.invalid/release:{version}",
 		"SEMREL_PLUGIN_ARTIFACT": artifact,
@@ -64,7 +64,7 @@ func TestIntegrationDryRunResolvesOCIReferenceWithoutPublishing(t *testing.T) {
 
 func TestIntegrationInvalidOCIConfigurationFailsBeforeExternalCommand(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := run(&stdout, &stderr, integrationEnv(map[string]string{
+	code, _ := run(&stdout, &stderr, integrationEnv(map[string]string{
 		"SEMREL_VERSION":      "1.2.3",
 		"SEMREL_PLUGIN_REF":   "registry.invalid/release",
 		"SEMREL_PLUGIN_TOKEN": "integration-secret",
@@ -95,7 +95,7 @@ func TestNumericDryRunDoesNotExecuteOras(t *testing.T) {
 	t.Setenv("ORAS_TEST_MARKER", marker)
 
 	var stdout, stderr bytes.Buffer
-	code := run(&stdout, &stderr, integrationEnv(map[string]string{
+	code, _ := run(&stdout, &stderr, integrationEnv(map[string]string{
 		"SEMREL_VERSION":         "1.2.3",
 		"SEMREL_PLUGIN_REF":      "registry.invalid/release:{version}",
 		"SEMREL_PLUGIN_ARTIFACT": artifact,
